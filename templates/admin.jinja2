@@ -1,0 +1,49 @@
+{# bol.com: sync status, "import now" button. #}
+<div class="space-y-5" id="bolAdmin">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-lg font-semibold text-white flex items-center gap-2"><i class="ti ti-shopping-bag"></i> {{ _('bol.com') }}</h1>
+            <p class="text-xs text-slate-400 mt-1">{{ _('Orders placed on bol.com are imported as marketplace orders; shipments are confirmed with the tracking number.') }}</p>
+        </div>
+        <button type="button" id="bolRun" class="px-3 py-2 text-xs rounded-md border border-white/15 text-slate-200 hover:bg-white/5"><i class="ti ti-download"></i> {{ _('Import orders now') }}</button>
+    </div>
+    <div id="bolStats" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+    <ul id="bolIssues" class="text-xs text-amber-300 space-y-1"></ul>
+    <p id="bolNotice" class="text-xs text-slate-300 min-h-[1rem]" role="status"></p>
+</div>
+<script nonce="{{ script_nonce() }}">
+(function bolAdmin() {
+  'use strict';
+  var BASE = '/api/v1/plugins/bol/';
+  var stats = document.getElementById('bolStats'), notice = document.getElementById('bolNotice'), issues = document.getElementById('bolIssues');
+  function card(label, value) {
+    var d = document.createElement('div'); d.className = 'rounded-lg border border-white/10 p-3';
+    var v = document.createElement('div'); v.className = 'text-lg font-semibold text-white'; v.textContent = value;
+    var l = document.createElement('div'); l.className = 'text-[11px] text-slate-400'; l.textContent = label;
+    d.appendChild(v); d.appendChild(l); return d;
+  }
+  function show(s) {
+    var r = s.last_result || {};
+    stats.replaceChildren(
+      card({{ _('Last run') | tojson }}, s.last_run_at ? new Date(s.last_run_at).toLocaleString() : '—'),
+      card({{ _('Imported') | tojson }}, r.imported || 0), card({{ _('Already imported') | tojson }}, r.duplicates || 0),
+      card({{ _('Skipped') | tojson }}, r.skipped || 0));
+    var rows = [];
+    (r.unmatched_skus || []).length && rows.push({{ _('Unknown SKU in the catalog') | tojson }} + ': ' + r.unmatched_skus.join(', '));
+    (r.failures || []).forEach(function (f) { rows.push(f.order + ': ' + f.reason); });
+    if (r.error) rows.push(r.error);
+    issues.replaceChildren.apply(issues, rows.map(function (t) { var li = document.createElement('li'); li.textContent = t; return li; }));
+    if (!s.configured) notice.textContent = {{ _('bol.com is not configured.') | tojson }};
+  }
+  async function load() {
+    var res = await ZenUI.api.request(BASE + 'status');
+    if (res.ok) show(res.data); else notice.textContent = res.message || '';
+  }
+  document.getElementById('bolRun').addEventListener('click', async function () {
+    notice.textContent = '';
+    var res = await ZenUI.api.request(BASE + 'import', { method: 'POST' });
+    if (res.ok) show(res.data); else notice.textContent = res.message || {{ _('bol.com request failed.') | tojson }};
+  });
+  load();
+})();
+</script>
